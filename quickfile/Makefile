@@ -21,15 +21,27 @@ PKG_LICENSE_FILES:=LICENSE
 
 PKG_BUILD_PARALLEL:=1
 
+# OpenWrt main ships rust-package.mk in the core; stable releases only have
+# the feeds copy.
+ifneq ($(wildcard $(INCLUDE_DIR)/rust-package.mk),)
+RUST_CORE:=1
+else
+PKG_BUILD_DEPENDS:=rust/host
+endif
+
 include $(INCLUDE_DIR)/package.mk
+ifdef RUST_CORE
 include $(INCLUDE_DIR)/rust-package.mk
+else
+include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+endif
 
 define Package/quickfile
 	SECTION:=net
 	CATEGORY:=Network
 	SUBMENU:=Web Servers/Proxies
 	TITLE:=Quick File Manager
-	DEPENDS:=$(RUST_PKG_DEPENDS) +liblzma
+	DEPENDS:=$(if $(RUST_CORE),$(RUST_PKG_DEPENDS),$(RUST_ARCH_DEPENDS)) +liblzma
 	URL:=https://git.cooluc.com/sbwml/quickfile
 endef
 
@@ -43,10 +55,12 @@ CARGO_PKG_VARS += QUICKFILE_VERSION=v$(PKG_VERSION)-r$(PKG_RELEASE)
 
 # The source tarball does not ship a vendor directory, while the core
 # rust-package.mk builds with --offline, so fetch the crates up front.
+ifdef RUST_CORE
 define Build/Prepare
 	$(call Build/Prepare/Default)
 	cd $(PKG_BUILD_DIR) && $(CARGO_PKG_VARS) $(CARGO) fetch --locked
 endef
+endif
 
 define Package/quickfile/install
 	$(INSTALL_DIR) $(1)/usr/bin
